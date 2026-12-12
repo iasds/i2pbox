@@ -35,6 +35,7 @@ endif()
 find_package(OpenSSL REQUIRED)
 find_package(Boost REQUIRED COMPONENTS program_options)
 find_package(ZLIB REQUIRED)
+find_package(Threads REQUIRED)
 
 execute_process(COMMAND git describe --tags --always --dirty
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -62,7 +63,7 @@ target_include_directories(libi2pd PUBLIC
     "${I2PD_DIR}/libi2pd"
     "${I2PD_DIR}/libi2pd_client")
 target_compile_definitions(libi2pd PRIVATE OPENSSL_SUPPRESS_DEPRECATED NO_TORRENTS)
-target_link_libraries(libi2pd PUBLIC OpenSSL::SSL OpenSSL::Crypto ZLIB::ZLIB Boost::program_options)
+target_link_libraries(libi2pd PUBLIC OpenSSL::SSL OpenSSL::Crypto ZLIB::ZLIB Boost::program_options Threads::Threads)
 
 add_executable(i2pbox
     main.cpp
@@ -89,7 +90,7 @@ target_compile_definitions(i2pbox PRIVATE
     I2PD_VERSION="${I2PD_VERSION}")
 target_compile_options(i2pbox PRIVATE
     $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wno-unused-parameter>)
-target_link_libraries(i2pbox PRIVATE libi2pd Boost::program_options OpenSSL::SSL OpenSSL::Crypto ZLIB::ZLIB)
+target_link_libraries(i2pbox PRIVATE libi2pd Boost::program_options OpenSSL::SSL OpenSSL::Crypto ZLIB::ZLIB Threads::Threads)
 if(WIN32)
     target_link_libraries(i2pbox PRIVATE ws2_32 iphlpapi)
 endif()
@@ -106,7 +107,7 @@ install(FILES contrib/completion/zsh/_i2pbox
 add_executable(gen_router_info tests/gen_router_info.cpp)
 target_include_directories(gen_router_info PRIVATE "${I2PD_DIR}/libi2pd" "${I2PD_DIR}/libi2pd_client")
 target_compile_definitions(gen_router_info PRIVATE OPENSSL_SUPPRESS_DEPRECATED)
-target_link_libraries(gen_router_info PRIVATE libi2pd OpenSSL::SSL OpenSSL::Crypto ZLIB::ZLIB)
+target_link_libraries(gen_router_info PRIVATE libi2pd OpenSSL::SSL OpenSSL::Crypto ZLIB::ZLIB Threads::Threads)
 
 enable_testing()
 add_test(NAME cli
