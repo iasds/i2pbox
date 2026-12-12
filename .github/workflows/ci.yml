@@ -50,7 +50,8 @@ jobs:
   # regression script needs GNU stat/timeout, so these jobs build the binary
   # and smoke-test it instead of running ctest.
   cmake-macos:
-    runs-on: macos-14
+    # macOS 14 images were retired on 2026-11-02; macos-15 is the current arm64 image.
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -78,7 +79,8 @@ jobs:
       - uses: vmactions/freebsd-vm@v1
         with:
           usesh: true
-          prepare: pkg install -y cmake boost-libs openssl zlib git
+          # zlib is in the FreeBSD base system; the package was removed from the repo.
+          prepare: pkg install -y cmake boost-libs openssl git
           run: |
             cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
             cmake --build build -j"$(sysctl -n hw.ncpu)"
