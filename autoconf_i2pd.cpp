@@ -111,25 +111,20 @@ const std::map<std::string, AsksT> Texts = // maybe vector better
 // Functions
 bool AskYN(void) noexcept {
 	while (true) {
-		char answ = 0;
+		std::string answ;
 		std::cout << " ? (y/n) ";
 		if (!(std::cin >> answ)) {
 			g_eof = true;
 			return false;
 		}
 		CIN_CLEAR;
-		switch(answ) {
-			case 'y':
-			case 'Y':
-			case 'д':
-			case 'Д':
-				return true;
-			case 'n':
-			case 'N':
-			case 'н':
-			case 'Н':
-				return false;
-		}
+		// Compare whole tokens: Cyrillic letters are multi-byte in UTF-8, so
+		// reading a single char could never match 'д'/'н' and silently
+		// desynchronised the Russian questionnaire.
+		if (answ == "y" || answ == "Y" || answ == "д" || answ == "Д")
+			return true;
+		if (answ == "n" || answ == "N" || answ == "н" || answ == "Н")
+			return false;
 	}
 }
 std::string GetLanguage(void) noexcept {

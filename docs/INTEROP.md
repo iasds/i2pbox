@@ -31,7 +31,7 @@ implementation but not exercised here; `—` not applicable / not supported.
 | `regaddr` / `verifyhost` | ✅ | ⬜ | ⬜ | ⬜ |
 | `regaddr_3ld` / `regaddralias` | ✅ | ⬜ | ⬜ | ⬜ |
 | `offlinekeys` | ✅ | ⬜ | ⬜ (format differs) | ⬜ |
-| `b33offlinekeys` (encrypted LeaseSet) | ⬜ reader in i2pd master after 2.61.0 (verified against `1e98572c`), ships with the next release | ⬜ | ⬜ | ⬜ |
+| `b33offlinekeys` (encrypted LeaseSet) | ✅ reader/consumer in i2pd 3.0.0 (`libi2pd/Identity.cpp` parses the batch, `LeaseSet.cpp` uses it) | ⬜ | ⬜ | ⬜ |
 | `famtool` (X.509 family certs) | ✅ | ⬜ | ⬜ | ⬜ |
 | `x25519` (encrypted LeaseSet) | ✅ | ⬜ | ⬜ | ⬜ |
 | `vain` | ✅ | ⬜ | ⬜ | ⬜ |

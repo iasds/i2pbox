@@ -7,10 +7,11 @@
 // The batch layout constants live in common/b33_offline.hpp because our
 // pinned libi2pd (the 2.61.0 release) has no B33_OFFLINE_KEYS_* symbols. The
 // reader and the LeaseSet consumer landed on i2pd master after 2.61.0
-// (libi2pd/Identity.cpp, LeaseSet.cpp) and were cross-checked against this
-// writer (docs/VALIDATION-2026-08.md section 14).
+// (libi2pd/Identity.cpp, LeaseSet.cpp) and shipped in 3.0.0 (2026-10-20);
+// they were cross-checked against this writer (docs/VALIDATION-2026-08.md
+// section 14).
 // The batch is appended after the online keys; 2.61.0 and older stop at the
-// end of the online keys and ignore the tail, master parses it.
+// end of the online keys and ignore the tail, 3.0.0 and later parse it.
 #include <iostream>
 #include <charconv>
 #include <cstdint>

@@ -106,6 +106,19 @@ inline uint16_t NameToSigType(const std::string & keyname)
 
 	if(name == "RED25519-SHA512") return i2p::data::SIGNING_KEY_TYPE_REDDSA_SHA512_ED25519;
 
+	// short aliases, mirroring the names upstream's substring matcher accepted
+	if(name == "DSA") return i2p::data::SIGNING_KEY_TYPE_DSA_SHA1;
+
+	if(name == "P256") return i2p::data::SIGNING_KEY_TYPE_ECDSA_SHA256_P256;
+
+	if(name == "P384") return i2p::data::SIGNING_KEY_TYPE_ECDSA_SHA384_P384;
+
+	if(name == "P521") return i2p::data::SIGNING_KEY_TYPE_ECDSA_SHA512_P521;
+
+	if(name == "ED25519") return i2p::data::SIGNING_KEY_TYPE_EDDSA_SHA512_ED25519;
+
+	if(name == "RED25519") return i2p::data::SIGNING_KEY_TYPE_REDDSA_SHA512_ED25519;
+
 	// legacy aliases (exact match only)
 	if(name == "RSA-SHA256") return i2p::data::SIGNING_KEY_TYPE_RSA_SHA256_2048;
 

@@ -86,8 +86,8 @@ int tool_keyinfo(int argc, char *argv[])
 		return 3;
 	}
 
-	const std::size_t onlineLen = keys.FromBuffer(buf, len);
-	if (!onlineLen) {
+	const std::size_t parsedLen = keys.FromBuffer(buf, len);
+	if (!parsedLen) {
 		std::cerr << "bad key file format" << std::endl;
 		OPENSSL_cleanse(buf, len);
 		delete[] buf;
@@ -103,11 +103,14 @@ int tool_keyinfo(int argc, char *argv[])
 	}
 
 	const auto & ident = dest->GetIdentHash();
-	// b33offlinekeys appends a batch of per-day keys after the online keys,
-	// which is where FromBuffer stopped. Parse it once for -p and -b.
+	// 3.0.0 parses the b33 offline-key batch that b33offlinekeys appends into
+	// PrivateKeys, and re-emits it from GetFullLen/ToBuffer. Derive where the
+	// online keys end from that span instead of FromBuffer's return value.
+	const std::size_t batchLen = keys.GetB33OfflineKeys ().GetLen ();
+	const std::size_t onlineLen = keys.GetFullLen () >= batchLen ? keys.GetFullLen () - batchLen : 0;
 	uint16_t batchDays = 0;
 	std::string batchFirst, batchLast;
-	const bool hasBatch = onlineLen < len && i2pbox::DescribeB33OfflineBatch(
+	const bool hasBatch = batchLen > 0 && onlineLen <= len && i2pbox::DescribeB33OfflineBatch(
 	    buf + onlineLen, len - onlineLen, ident, batchDays, batchFirst, batchLast);
 	if (verbose) {
 		std::cout << "Destination: " << dest->ToBase64() << std::endl;
@@ -124,23 +127,9 @@ int tool_keyinfo(int argc, char *argv[])
 		}
 	} else {
 		if(print_private) {
-			if (hasBatch)
-			{
-				// upstream's libi2pd parses the batch and re-emits it inside
-				// ToBuffer, so its -p round trips the whole file. Serialize the
-				// online keys and append the batch to match that byte for byte.
-				std::vector<uint8_t> whole(len);
-				const std::size_t online = keys.ToBuffer(whole.data(), onlineLen);
-				if (online == onlineLen)
-				{
-					std::memcpy(whole.data() + onlineLen, buf + onlineLen, len - onlineLen);
-					std::cout << i2p::data::ByteStreamToBase64(whole.data(), whole.size()) << std::endl;
-				}
-				else
-					std::cout << keys.ToBase64() << std::endl;
-			}
-			else
-				std::cout << keys.ToBase64() << std::endl;
+			// 3.0.0 keeps the parsed batch inside PrivateKeys, so ToBase64
+			// round-trips the whole file (online keys + batch) by itself.
+			std::cout << keys.ToBase64() << std::endl;
 		} else if(print_dest) {
 			std::cout << dest->ToBase64() << std::endl;
 		} else {

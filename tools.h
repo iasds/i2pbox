@@ -16,5 +16,6 @@ int tool_regaddralias(int argc, char *argv[]);
 int tool_x25519(int argc, char *argv[]);
 int tool_verifyhost(int argc, char *argv[]);
 int tool_autoconf_i2pd(int argc, char *argv[]);
+int tool_ctl(int argc, char *argv[]);
 
 #endif

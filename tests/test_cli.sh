@@ -706,6 +706,20 @@ fi
 tr -d '\r' < "$tmpdir/stdout" | grep -qE '^daemon=true$' \
     || fail "autoconf_i2pd does not emit daemon=true"
 
+# Russian questionnaire: д/н are two-byte UTF-8 tokens. AskYN used to read one
+# char, so none of the Cyrillic answers matched and the questionnaire
+# desynchronised. Feed a complete normal-path run and check the output.
+ac_ru="$tmpdir/ac-ru.conf"
+if ! ( cd "$tmpdir" \
+    && printf 'ru\n1\nн\nн\nн\nн\nн\nн\nд\nн\nн\n-\nн\nн\n-\n-\nд\nн\n0\n-\nн\n-\n' \
+       | run "$binary" autoconf_i2pd -o ac-ru.conf ); then
+    fail "autoconf_i2pd rejected Cyrillic y/n answers"
+fi
+tr -d '\r' < "$ac_ru" | grep -q '^ipv4=true$' \
+    || fail "autoconf_i2pd Cyrillic config lacks ipv4=true"
+tr -d '\r' < "$ac_ru" | grep -q '^enabled=true$' \
+    || fail "autoconf_i2pd Cyrillic config lacks ntcp2 enabled=true"
+
 ###############################################################################
 # bug-fix regressions (round of 2026-08: hardening + input validation)
 ###############################################################################
@@ -736,6 +750,12 @@ expect_failure "keygen rejects a -- option as filename" "$binary" keygen --bogus
 expect_failure "keygen rejects a substring signature name" "$binary" keygen "$tmpdir/s1.dat" NOTP256
 expect_ok "keygen accepts the ECDSA-P521 full name" "$binary" keygen "$tmpdir/s2.dat" ECDSA-P521
 expect_match "keygen ECDSA-P521 resolves" 'ECDSA-P521 \(3\)' "$tmpdir/stdout"
+expect_ok "keygen accepts the ED25519 short alias" "$binary" keygen "$tmpdir/s3.dat" ED25519
+expect_match "keygen ED25519 alias resolves" 'ED25519-SHA512 \(7\)' "$tmpdir/stdout"
+expect_ok "keygen accepts the RED25519 short alias" "$binary" keygen "$tmpdir/s4.dat" RED25519
+expect_match "keygen RED25519 alias resolves" 'RED25519-SHA512 \(11\)' "$tmpdir/stdout"
+expect_ok "keygen accepts the P256 short alias" "$binary" keygen "$tmpdir/s5.dat" P256
+expect_match "keygen P256 alias resolves" 'ECDSA-P256 \(1\)' "$tmpdir/stdout"
 
 # i2pbase64 input validation
 # shellcheck disable=SC2086  # wrapper intentionally word-split
@@ -786,6 +806,71 @@ if ( cd "$tmpdir" && printf 'en\n1\nn\nn\nn\nn\nn\nn\n' | run "$binary" autoconf
     fail "autoconf_i2pd accepted truncated answers with a zero exit code"
 fi
 test ! -e "$tmpdir/ac-trunc.conf" || fail "autoconf_i2pd saved a config despite truncated input"
+
+###############################################################################
+# ctl: I2PControl JSON-RPC client against a local TLS mock
+###############################################################################
+
+group "ctl"
+if command -v openssl >/dev/null 2>&1; then
+    ctl_dir="$tmpdir/ctl"
+    mkdir -p "$ctl_dir"
+    openssl req -x509 -newkey rsa:2048 -nodes \
+        -keyout "$ctl_dir/key.pem" -out "$ctl_dir/cert.pem" -days 1 \
+        -subj "/CN=127.0.0.1" -addext "subjectAltName=IP:127.0.0.1" >/dev/null 2>&1
+
+    python3 "$tests_dir/mock_i2pcontrol.py" --cert "$ctl_dir/cert.pem" --key "$ctl_dir/key.pem" \
+        --port-file "$ctl_dir/port" >"$ctl_dir/server.log" 2>&1 &
+    ctl_pid=$!
+    for _ in $(seq 1 100); do
+        [[ -s "$ctl_dir/port" ]] && break
+        sleep 0.05
+    done
+    ctl_port=$(cat "$ctl_dir/port" 2>/dev/null || true)
+    if [[ -z "$ctl_port" ]]; then
+        fail "mock I2PControl server did not start"
+        cat "$ctl_dir/server.log" >&2 || true
+    else
+        export I2PCONTROL_URL="https://127.0.0.1:$ctl_port/"
+        export I2PCONTROL_PASSWORD="itoopie"
+
+        expect_ok "ctl info" "$binary" ctl info
+        expect_match "ctl info uptime" '^Uptime: 1 day, 1:01:01$' "$tmpdir/stdout"
+        expect_match "ctl info status" '^Status: OK$' "$tmpdir/stdout"
+        expect_match "ctl info bandwidth" '^Received: 1024\.0KB \(2\.0KB B/s\)  /  Sent: 2\.0MB \(1024B B/s\)$' "$tmpdir/stdout"
+        expect_match "ctl info peers" '^Known routers: 123  /  Active: 45$' "$tmpdir/stdout"
+        expect_match "ctl info interface on" '^- HTTPProxy: ON$' "$tmpdir/stdout"
+        expect_match "ctl info interface off" '^- SOCKS: OFF$' "$tmpdir/stdout"
+        expect_match "ctl info server tunnel" '^- mysite example\.i2p:8080$' "$tmpdir/stdout"
+
+        expect_ok "ctl raw_info" "$binary" ctl raw_info RouterInfo
+        expect_match "ctl raw_info emits one JSON object" '^\{"RouterInfo": \{"i2p\.router\.uptime": 90061000' "$tmpdir/stdout"
+
+        expect_ok "ctl exec" "$binary" ctl exec Echo '{"Value":"x"}'
+        expect_match "ctl exec pretty result" '^  "Value": "x",$' "$tmpdir/stdout"
+
+        expect_ok "ctl exec -j" "$binary" ctl exec -j Echo '{"Value":"x"}'
+        expect_match "ctl exec -j raw reply" '"result": \{' "$tmpdir/stdout"
+
+        expect_clean_failure "ctl rejects a bad password" env I2PCONTROL_PASSWORD=wrong "$binary" ctl info
+        expect_match "ctl bad password message" 'Invalid password' "$tmpdir/stderr"
+
+        expect_clean_failure "ctl rejects a bad params JSON" "$binary" ctl exec Echo 'not-json'
+        expect_match "ctl bad params message" 'parameters should be a valid JSON object' "$tmpdir/stderr"
+
+        expect_clean_failure "ctl surfaces an RPC error" "$binary" ctl exec NoSuchMethod '{}'
+        expect_match "ctl RPC error message" 'Method not found' "$tmpdir/stderr"
+
+        expect_clean_failure "ctl reports an unreachable URL" \
+            env I2PCONTROL_URL="https://127.0.0.1:1/" "$binary" ctl info
+
+        unset I2PCONTROL_URL I2PCONTROL_PASSWORD
+        kill "$ctl_pid" 2>/dev/null || true
+        wait "$ctl_pid" 2>/dev/null || true
+    fi
+else
+    echo "skip: openssl not available, ctl TLS mock not started" >&2
+fi
 
 ###############################################################################
 

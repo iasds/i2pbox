@@ -2,9 +2,9 @@
 #define I2PBOX_COMMON_B33_OFFLINE_HPP
 // b33 offline keys batch format (upstream PurpleI2P/i2pd-tools PR #124,
 // freeacetone/i2pd b33-offline-keys branch; merged into i2pd master after the
-// 2.61.0 release, so the constants here shadow libi2pd only while the
-// submodule stays on 2.61.0; cross-checked against master commit 1e98572c in
-// docs/VALIDATION-2026-08.md section 14):
+// 2.61.0 release and shipped in 3.0.0 (2026-10-20), so the constants here
+// shadow libi2pd only while the submodule stays on 2.61.0; cross-checked
+// against master commit 1e98572c in docs/VALIDATION-2026-08.md section 14):
 //
 //   version(1) || ident hash(32) || number of keys(2),
 //   then per day: expires(4) || transient sig type(2) || transient pubkey ||

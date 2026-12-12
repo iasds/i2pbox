@@ -6,7 +6,7 @@ The original i2pd-tools builds **15 separate binaries**. i2pbox merges them into
 
 ```
 Before: 15 binaries, 15 compilations
-After:  1 binary, 1 make, 15 subcommands
+After:  1 binary, 1 make, 16 subcommands
 ```
 
 ## I2P ecosystem positioning
@@ -14,7 +14,7 @@ After:  1 binary, 1 make, 15 subcommands
 i2pbox is an I2P **data-format toolkit**: it creates and inspects the
 standard I2P data structures (keys, destinations, addresses, records) that
 every router implementation speaks. Only `autoconf_i2pd` is i2pd-specific
-(it generates an `i2pd.conf`); the other 13 commands interoperate with any
+(it generates an `i2pd.conf`); the other 14 commands interoperate with any
 I2P implementation — i2pd (C++), i2p-java (Java), go-i2p (Go) and emissary
 (Rust). CI cross-validates keygen/i2pbase64/keyinfo/routerinfo outputs
 against those implementations (`make interop` locally, `interop` job in CI).
@@ -58,6 +58,7 @@ i2pbox help
 | `x25519` | Generate X25519 key pair for encrypted LeaseSet |
 | `verifyhost` | Verify host record signature |
 | `autoconf_i2pd` | Interactive i2pd.conf generator |
+| `ctl` | Control a running i2pd over I2PControl |
 
 ## Usage
 
@@ -102,7 +103,7 @@ i2pbox keyinfo -d router.keys | i2pbox b33address   # pipe to b33
 ### vain
 
 ```
-i2pbox vain <pattern> [-r] [-t threads] [-o output] [-m] [-s sig-type]
+i2pbox vain <pattern> [-r] [-t threads] [-o output] [-m]
 ```
 
 | Flag | Description |
@@ -112,7 +113,9 @@ i2pbox vain <pattern> [-r] [-t threads] [-o output] [-m] [-s sig-type]
 | `-t N` | Threads (default: all cores) |
 | `-o path` | Output file (default: `<address>.dat`) |
 | `-m` | Multi-mode: keep finding after first match |
-| `-s type` | Signature type (default: 7) |
+
+Only EdDSA (type 7) can be searched; upstream's `-s` flag never accepted
+another value, and i2pbox rejects it instead of failing later.
 
 ```bash
 i2pbox vain i2p -t 4               # prefix match, 4 threads
@@ -265,7 +268,7 @@ i2pbox b33offlinekeys b33batch.dat router.keys 365
 #     i2cp.leaseSetType = 5
 ```
 
-Ported from upstream `b33offlinekeys` (i2pd-tools PR #124); the batch layout matches upstream, and the i2pd-side reader landed on i2pd master after 2.61.0 (`libi2pd/Identity.cpp`, cross-checked against the commit i2pd-tools pins), so a router on the next i2pd release can publish b33 addresses from these files.
+Ported from upstream `b33offlinekeys` (i2pd-tools PR #124); the batch layout matches upstream, and the i2pd-side reader and LeaseSet consumer shipped in i2pd 3.0.0 (2026-10-20) (`libi2pd/Identity.h`, `libi2pd/LeaseSet.cpp`), so a router on 3.0.0 or later can publish b33 addresses from these files.
 
 ### b33address
 
@@ -332,10 +335,44 @@ printf 'en\n2\n' | i2pbox autoconf_i2pd -o i2pd.conf
 
 With `-o` the config is written directly to the given file (refuses to overwrite) instead of prompting for a save name at the end. If stdin runs out before all questions are answered, the tool exits non-zero and saves nothing.
 
+### ctl
+
+```
+i2pbox ctl [--url URL] [--password PASSWORD] <info | raw_info [METHOD...] | exec METHOD '<json>'>
+```
+
+Native port of upstream `scripts/i2pdctl`: JSON-RPC 2.0 over TLS to i2pd's
+I2PControl endpoint. The certificate is not verified, matching upstream's
+`ssl._create_unverified_context()` (I2PControl binds to localhost with a
+self-signed cert). No Python runtime is needed.
+
+| Setting | Default | Override |
+|---|---|---|
+| URL | `https://127.0.0.1:7650/` | `I2PCONTROL_URL` or `--url` |
+| Password | `itoopie` | `I2PCONTROL_PASSWORD` or `--password` |
+| Password from stdin | — | `--password -` (first line, keeps it out of the process list) |
+
+| Action | Output |
+|---|---|
+| `info` | Router status, interfaces, client/server tunnels |
+| `raw_info [METHOD...]` | Raw JSON for `RouterInfo` / `ClientServicesInfo` |
+| `exec METHOD '<json>'` | Call any I2PControl method; `-j` prints the raw reply |
+
+```bash
+i2pbox ctl info
+i2pbox ctl raw_info RouterInfo
+i2pbox ctl exec RouterInfo '{}'
+printf 'secret\n' | i2pbox ctl --password - info
+```
+
+Exit codes: 0 ok, 1 usage, 2 network/TLS, 3 RPC or authentication error.
+Upstream crashes on `exec -j` (it reads `.text` from a dict); i2pbox prints
+the reply and exits 3 on a JSON-RPC error.
+
 ## Testing
 
 ```bash
-make test              # regression suite (tests/test_cli.sh): 15 subcommands, cross-tool chains, golden vectors
+make test              # regression suite (tests/test_cli.sh): 16 subcommands, cross-tool chains, golden vectors
 make bench             # perf baseline: 100x keygen/keyinfo/i2pbase64 + vain smoke (~2s)
 make fuzz-smoke        # local corpus smoke (no clang required)
 make fuzz-build && ./tests/fuzz/run_fuzz_smoke.sh 15   # libFuzzer smoke (clang)
@@ -366,7 +403,7 @@ source contrib/completion/bash/i2pbox   # bash
 
 ## Build
 
-Dependencies: g++/clang (C++17), OpenSSL, Boost (program_options), zlib.
+Dependencies: g++/clang (C++20), OpenSSL, Boost (program_options), zlib.
 
 ```bash
 git clone --recurse-submodules https://github.com/iasds/i2pbox.git
@@ -379,18 +416,28 @@ sudo make install          # → /usr/local/bin/i2pbox (+ shell completions)
 
 First build compiles `libi2pd.a` from the i2pd submodule (~2 minutes).
 
+CMake is the packaging path (same sources, same pinned libi2pd):
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j$(nproc)
+ctest --test-dir build --output-on-failure   # runs the same regression suite
+sudo cmake --install build                   # honors CMAKE_INSTALL_PREFIX
+```
+
 ### Platform support
 
-The Makefile carries branches for Linux, macOS, FreeBSD, and Windows
-(MSYS2/clang64), but **only Linux is tested by CI** (regression suite +
-ASan/UBSan on Ubuntu 24.04). Other platforms build from the same sources but
-are best-effort; please report breakage.
+Linux is the only platform with the full regression suite (it needs GNU
+`stat -c` and `timeout`). macOS and FreeBSD are built by CI through CMake and
+smoke-tested (`--version`, `keygen`, `keyinfo`). Windows has a CMake/Makefile
+branch and the `ctl` command uses Winsock, but no CI job runs it; treat it as
+best-effort.
 
-| Platform | Build | CI-tested |
+| Platform | Build | CI |
 |---|---|---|
-| Linux (glibc) | ✅ | ✅ |
-| macOS (Homebrew, openssl@3) | ⚠️ best-effort | ❌ |
-| FreeBSD | ⚠️ best-effort | ❌ |
+| Linux (glibc) | ✅ Makefile + CMake | regression suite + ASan/UBSan |
+| macOS (Homebrew, openssl@3) | ✅ CMake | build + smoke |
+| FreeBSD | ✅ CMake | build |
 | Windows (MSYS2/clang64) | ⚠️ best-effort | ❌ |
 
 ## Comparison
@@ -443,7 +490,7 @@ and hardening:
   input that is not a router.info, where upstream's older pin prints a router
   hash computed from garbage.
 
-The regression suite (`tests/test_cli.sh`) covers all 15 subcommands with
+The regression suite (`tests/test_cli.sh`) covers all 16 subcommands with
 cross-tool interoperability chains (regaddr → verifyhost, keygen → keyinfo,
 offlinekeys → keyinfo, b33offlinekeys → keyinfo -b, famtool sign → verify),
 golden vectors, and format assertions. CI runs it on both a normal build and an

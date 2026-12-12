@@ -315,29 +315,48 @@ int tool_famtool(int argc, char *argv[])
 			return 1;
 		}
 
-		// openssl fagmastery starts here
-
+		// openssl key material
 		EC_KEY * k_priv = EC_KEY_new_by_curve_name(NID_X9_62_prime256v1);
-		assert(k_priv);
+		EVP_PKEY * ev_k = nullptr;
+		X509 * x = nullptr;
+		// Every step below used to be an assert(). With -DNDEBUG (any Release
+		// build) the expression inside assert() is not evaluated at all, so
+		// EVP_PKEY_assign_EC_KEY never ran, X509_sign failed, and famtool
+		// wrote an empty certificate. Fail loudly instead.
+		auto gen_failed = [&](const char * what) {
+			fprintf(stderr, "famtool: %s failed\n", what);
+			if (x) X509_free(x);
+			if (ev_k) EVP_PKEY_free(ev_k);
+			else if (k_priv) EC_KEY_free(k_priv);
+			if (privf) fclose(privf);
+			fclose(certf);
+			unlink(certfile.c_str());
+			unlink(privkey.c_str());
+			return 1;
+		};
+		if (!k_priv) return gen_failed("EC_KEY_new_by_curve_name");
 		EC_KEY_set_asn1_flag(k_priv, OPENSSL_EC_NAMED_CURVE);
-		EC_KEY_generate_key(k_priv);
+		if (!EC_KEY_generate_key(k_priv)) return gen_failed("EC_KEY_generate_key");
 		if(verbose) std::cout << "generated key" << std::endl;
 		// -P encrypts the private key (AES-256-CBC); without it the legacy
 		// unencrypted PEM format is written for backward compatibility.
-		PEM_write_ECPrivateKey(privf, k_priv,
+		if (!PEM_write_ECPrivateKey(privf, k_priv,
 			password.empty () ? nullptr : EVP_aes_256_cbc (),
 			password.empty () ? nullptr : (const unsigned char *)password.c_str (),
-			(int)password.size (), nullptr, nullptr);
+			(int)password.size (), nullptr, nullptr))
+			return gen_failed("PEM_write_ECPrivateKey");
 		fclose(privf);
+		privf = nullptr;
 		if(verbose) std::cout << "wrote private key" << std::endl;
 
 
-		EVP_PKEY * ev_k = EVP_PKEY_new();
-		assert(ev_k);
-		assert(EVP_PKEY_assign_EC_KEY(ev_k, k_priv) == 1);
+		ev_k = EVP_PKEY_new();
+		if (!ev_k) return gen_failed("EVP_PKEY_new");
+		if (EVP_PKEY_assign_EC_KEY(ev_k, k_priv) != 1) return gen_failed("EVP_PKEY_assign_EC_KEY");
+		k_priv = nullptr; // owned by ev_k from here on
 
-		X509 * x = X509_new();
-		assert(x);
+		x = X509_new();
+		if (!x) return gen_failed("X509_new");
 
 		X509_set_version(x, 2);
 		ASN1_INTEGER_set(X509_get_serialNumber(x), 0);
@@ -357,11 +376,12 @@ int tool_famtool(int argc, char *argv[])
 		X509_set_issuer_name(x,name);
 
 		if(verbose) std::cout << "signing cert" << std::endl;
-		assert(X509_sign(x, ev_k, EVP_sha256()));
+		if (!X509_sign(x, ev_k, EVP_sha256())) return gen_failed("X509_sign");
 		if(verbose) std::cout << "writing private key" << std::endl;
-		PEM_write_X509(certf,	x);
+		if (PEM_write_X509(certf, x) <= 0) return gen_failed("PEM_write_X509");
 
 		fclose(certf);
+		certf = nullptr;
 
 		EVP_PKEY_free(ev_k);
 		X509_free(x);

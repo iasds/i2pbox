@@ -13,6 +13,7 @@
 git clone --recurse-submodules https://github.com/iasds/i2pbox.git
 cd i2pbox
 make -j$(nproc)        # first build compiles libi2pd.a (~2 min)
+cmake -S . -B build && cmake --build build -j$(nproc)   # packaging path
 make test              # regression suite (needs GNU coreutils, Linux)
 make bench             # perf baseline (~2s)
 make fuzz-smoke        # local corpus smoke (no clang required)
@@ -53,5 +54,5 @@ make interop           # cross-validate against go-i2p / emissary / i2p-java
 
 ## Style
 
-- C++17. Commit messages use conventional prefixes: `fix:`, `feat:`, `docs:`, `chore:`, `build:`, `test:` with a short summary line.
+- C++20 (the pinned i2pd 3.0.0 headers use `std::span`). Commit messages use conventional prefixes: `fix:`, `feat:`, `docs:`, `chore:`, `build:`, `test:` with a short summary line.
 - Don't push generated artifacts (`*.o`, `*.d`, `i2pbox`, `dist/`, `i2pd/libi2pd.a`, fuzz `crash-*`/`oom-*` files) — they're gitignored.

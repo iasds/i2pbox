@@ -239,7 +239,7 @@ of the 15 subcommands have no upstream change to port; the verdict rests on
 | That path stays covered | new `tests/test_cli.sh` assertion "vain works with a single thread" (single-threaded search plus a `keyinfo -v` read of its output) | PASS; it would crash on upstream's pre-fix loop |
 | i2pd submodule policy | latest PurpleI2P/i2pd release is still `2.61.0` (2026-07-20); our pin `bf4b1563` is `2.61.0` plus the i2pbox patch commit | no bump needed; upstream's new pin `1e98572c` is 606 commits past the tag (compare API) |
 | The next bump needs C++20 | `1e98572c:libi2pd/Identity.h` uses `std::span` (`OfflinePrivateKeys::m_TransientPrivateKey`); upstream's `Makefile`/`CMakeLists.txt` now require C++20 and dropped the C++17 fallback | our build stays C++17 while pinned to 2.61.0; the checklist below is recorded so the bump is not a surprise |
-| The i2pd-side b33 support has landed | code search on the pin: `B33_OFFLINE_KEYS_VERSION` and `GetB33OfflineKeys` in `libi2pd/Identity.{h,cpp}`, `OfflinePrivateKeys` also consumed by `libi2pd/LeaseSet.cpp` | **landed on master** (not in the 2.61.0 release): the v2.1 wording "still lives on the b33-offline-keys branch, not in i2pd master" was stale and the README now says so |
+| The i2pd-side b33 support has landed | code search on the pin: `B33_OFFLINE_KEYS_VERSION` and `GetB33OfflineKeys` in `libi2pd/Identity.{h,cpp}`, `OfflinePrivateKeys` also consumed by `libi2pd/LeaseSet.cpp` | **landed on master** (not in the 2.61.0 release): the v2.1 wording "still lives on the b33-offline-keys branch, not in i2pd master" was stale and the README now says so. Released as i2pd 3.0.0 on 2026-10-20 (`libi2pd/Identity.h` `B33_OFFLINE_KEYS_VERSION`, `libi2pd/LeaseSet.cpp:1000` `OfflinePrivateKeys`) |
 | Master's constants match ours | `1e98572c:libi2pd/Identity.h`: version 1, header `1 + 32 + 2`, `OFFLINE_SIGNATURE_HEADER_LENGTH 4 + 2`, `SECONDS_PER_DAY` | identical to `common/b33_offline.hpp` |
 | Master's reader accepts our batches | throwaway harness against `libi2pd.a` built from `1e98572c`: `PrivateKeys::FromBuffer` → `GetB33OfflineKeys` → `ToBuffer`, then per day `OfflinePrivateKeys` signs and both the carried blob (verified with that day's blinded key) and the transient signature (verified with the entry's transient public key) must check out | PASS: Ed25519 5 d (1518-byte file, 705-byte batch), RedDSA 1 d (982/169), Ed25519 365 d (49758/48945) — full length consumed, `-p`-style round trip byte-identical, 5/5 + 1/1 + 365/365 days verified |
 | A day outside the batch | `OfflinePrivateKeys` for the day after the last entry | no signer in all three cases |
@@ -254,7 +254,7 @@ build the section's harness with `-std=c++20` against that library and feed it
 `i2pbox b33offlinekeys` output. The harness is throwaway, the assertions above
 are the durable part.
 
-### Checklist for the next i2pd release (2.62+)
+### Checklist for the next i2pd release (3.0.0+)
 
 1. Fetch the release tag and rebase the i2pbox patch commit (null-EVP_PKEY
    guard) onto it, keeping the pin one commit past the tag so the monitor's
@@ -302,3 +302,27 @@ messages were never printed either, because nothing drains that queue.
 Reproduction: keep a fuzz target's body in a loop with a small identity input
 and print `VmRSS`; the growth is visible within 50 000 iterations. The driver
 is throwaway, the assertions above are the durable part.
+
+## 16. i2pd 3.0.0 bump (2026-11-01)
+
+Section 14 recorded the C++20 checklist for the next submodule upgrade; this
+section is that upgrade, plus the two defects it exposed.
+
+| Requirement / changed output | Check | Observed result |
+|---|---|---|
+| Pin a released i2pd | `git clone --branch 3.0.0` in the submodule, `git log -1` | `137dde2f` (2026-10-20), replacing the 2.61.0-era fork pin `bf4b156`. `.gitmodules` now points at `PurpleI2P/i2pd`; the fork is no longer needed |
+| The i2pbox patch still applies | `git -C i2pd apply --check patches/i2pd-ecdsa-null-pkey.patch` before the first build | clean apply; 3.0.0's `ECDSAVerifier::Verify` still lacks the i2pd#1997 null guard, so `$(I2PD_LIB)` keeps applying it (and CMake applies it at configure time) |
+| C++20 | `-std=c++20` in the Makefile, CI sanitizer flags, cppcheck, CONTRIBUTING | builds; `libi2pd 3.0.0` headers use `std::span` as section 14 predicted |
+| `keyinfo -b` still reports the batch | `make test` (b33offlinekeys group) | **failed first**: 3.0.0 parses the batch into `PrivateKeys` and returns it from `FromBuffer`, so `onlineLen == len` and the tool saw no tail. Fixed by deriving the online length from `GetFullLen() - GetB33OfflineKeys().GetLen()`; `-p` now round-trips through `ToBase64()` instead of concatenating the tail by hand |
+| Regression suite | `make test` on the normal build | PASS (16 groups, incl. the new `ctl` group) |
+| Sanitizers | ASan/UBSan build with `detect_leaks=1 halt_on_error=1`, `make test` | PASS |
+| Cross-implementation | `tests/interop/run_interop.sh ./i2pbox "go rust java"` | go-i2p ok, i2p-java ok, emissary SKIP (X25519-only, as before) |
+| CMake Release build behaves like the Makefile build | `cmake -DCMAKE_BUILD_TYPE=Release`, `ctest` | **found a latent bug**: `famtool -g` wrote a 0-byte certificate. `assert(EVP_PKEY_assign_EC_KEY(...))` is a side effect inside `assert`, and `-DNDEBUG` removes the whole expression, so the key was never assigned, `X509_sign` failed, and the unchecked `PEM_write_X509` produced an empty file. Replaced the five asserts with runtime checks and error paths; cert size 709 B after the fix. ctest PASS |
+| Prebuilt assets | `.github/workflows/ci.yml` | added `cmake-macos` (build + smoke) and `cmake-freebsd` (build); Windows stays best-effort, no job |
+
+Residual: the pinned libi2pd is a release tag with a build-time patch, so the
+binary reports `i2pd 3.0.0+i2pbox-patch` (Makefile and CMake both map the
+`-dirty` suffix to that name when `libi2pd/Signature.cpp` is the only modified
+file; any other modification still reports `-dirty`). The weekly
+`i2pd-release` monitor compares the nearest tag, which is `3.0.0` both before
+and after the patch, so it stays quiet until the next i2pd release.

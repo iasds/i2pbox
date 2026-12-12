@@ -1,5 +1,8 @@
 [submodule "i2pd"]
 	path = i2pd
-	# The pin is an upstream PurpleI2P/i2pd commit that already carries
-	# the i2pd#1997 null-EVP_PKEY guard; the fork is no longer needed.
+	# Pinned to the upstream 3.0.0 tag. CI fetches the pinned commit, so it
+	# must exist upstream. The i2pd#1997 null-EVP_PKEY guard is still absent
+	# from 3.0.0, so $(I2PD_LIB) in the Makefile applies
+	# patches/i2pd-ecdsa-null-pkey.patch to the working tree when the guard
+	# is missing.
 	url = https://github.com/PurpleI2P/i2pd.git

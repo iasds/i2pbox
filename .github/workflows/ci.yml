@@ -21,13 +21,13 @@ jobs:
             test: make test
           - name: sanitizers
             build: >-
-              make CXXFLAGS='-Wall -Wextra -std=c++17 -O1 -g
+              make CXXFLAGS='-Wall -Wextra -std=c++20 -O1 -g
               -fno-omit-frame-pointer -fsanitize=address,undefined
               -D_FORTIFY_SOURCE=2 -fPIE -Wformat -Wformat-security
               -Wno-unused-parameter' LDFLAGS='-fsanitize=address,undefined
               -Wl,-z,relro,-z,now -Wl,-z,noexecstack -pie' -j"$(nproc)"
             test: >-
-              make CXXFLAGS='-Wall -Wextra -std=c++17 -O1 -g
+              make CXXFLAGS='-Wall -Wextra -std=c++20 -O1 -g
               -fno-omit-frame-pointer -fsanitize=address,undefined
               -D_FORTIFY_SOURCE=2 -fPIE -Wformat -Wformat-security
               -Wno-unused-parameter' LDFLAGS='-fsanitize=address,undefined
@@ -45,6 +45,45 @@ jobs:
           ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
           UBSAN_OPTIONS: halt_on_error=1
         run: ${{ matrix.test }}
+
+  # CMake is the packaging path and the only one exercised off Linux. The
+  # regression script needs GNU stat/timeout, so these jobs build the binary
+  # and smoke-test it instead of running ctest.
+  cmake-macos:
+    runs-on: macos-14
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install build dependencies
+        run: brew install boost openssl@3
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)"
+      - name: Build
+        run: cmake --build build -j"$(sysctl -n hw.ncpu)"
+      - name: Smoke test
+        run: |
+          ./build/i2pbox --version
+          ./build/i2pbox keygen /tmp/k.dat 7 | grep -q '^Destination '
+          ./build/i2pbox keyinfo -v /tmp/k.dat | grep -q '^B32 Address: '
+
+  cmake-freebsd:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: vmactions/freebsd-vm@v1
+        with:
+          usesh: true
+          prepare: pkg install -y cmake boost-libs openssl zlib git
+          run: |
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+            cmake --build build -j"$(sysctl -n hw.ncpu)"
+            ./build/i2pbox --version
+            ./build/i2pbox keygen /tmp/k.dat 7
 
   fuzz-smoke:
     runs-on: ubuntu-24.04
@@ -111,7 +150,7 @@ jobs:
       # inlineSuppr lets deliberate spots be marked // cppcheck-suppress <id>.
       - name: Run cppcheck on repo sources
         run: |
-          cppcheck --std=c++17 --enable=warning --inline-suppr \
+          cppcheck --std=c++20 --enable=warning --inline-suppr \
             --error-exitcode=2 \
             --suppress=missingIncludeSystem \
             --suppress=syntaxError \

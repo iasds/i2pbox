@@ -20,7 +20,7 @@ Use `-j2` (or `-j$(nproc)`) on your own machine; CI uses `nproc`.
 2. The ASan/UBSan build passes (what CI runs):
 
    ```bash
-   make CXXFLAGS='-Wall -Wextra -std=c++17 -O1 -g -fno-omit-frame-pointer \
+   make CXXFLAGS='-Wall -Wextra -std=c++20 -O1 -g -fno-omit-frame-pointer \
      -fsanitize=address,undefined -D_FORTIFY_SOURCE=2 -fPIE -Wformat \
      -Wformat-security -Wno-unused-parameter' \
      LDFLAGS='-fsanitize=address,undefined -Wl,-z,relro,-z,now \

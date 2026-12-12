@@ -9,17 +9,30 @@ I2PD_PATH := i2pd
 I2PD_LIB := $(I2PD_PATH)/libi2pd.a
 BINARY := i2pbox
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-I2PD_VERSION := $(shell git -C $(I2PD_PATH) describe --tags --always --dirty 2>/dev/null || echo unknown)
+# The build patches libi2pd/Signature.cpp (i2pd#1997 guard), which makes
+# `git describe` report -dirty. Report that state by name instead of hiding
+# it, but keep -dirty when anything else in the submodule is modified.
+I2PD_DESCRIBE := $(shell git -C $(I2PD_PATH) describe --tags --always --dirty 2>/dev/null || echo unknown)
+I2PD_DIRTY_FILES := $(shell git -C $(I2PD_PATH) diff --name-only 2>/dev/null)
+ifneq ($(findstring -dirty,$(I2PD_DESCRIBE)),)
+  ifeq ($(strip $(I2PD_DIRTY_FILES)),libi2pd/Signature.cpp)
+    I2PD_VERSION := $(patsubst %-dirty,%,$(I2PD_DESCRIBE))+i2pbox-patch
+  else
+    I2PD_VERSION := $(I2PD_DESCRIBE)
+  endif
+else
+  I2PD_VERSION := $(I2PD_DESCRIBE)
+endif
 
 LIBI2PD_PATH := $(I2PD_PATH)/libi2pd
 LIBI2PD_CLIENT_PATH := $(I2PD_PATH)/libi2pd_client
 
 CXX ?= g++
-# C++17 because the submodule pins the 2.61.0 release. i2pd master after
-# 2.61.0 (libi2pd headers use std::span) needs C++20, so the next submodule
-# bump must raise this, the CI sanitizer flags, and AGENTS.md together; see
+# C++20: the submodule pins i2pd 3.0.0, whose libi2pd headers use std::span
+# (OfflinePrivateKeys::m_TransientPrivateKey). Anything older than 3.0.0 also
+# builds, but the pin and the standard move together; see
 # docs/VALIDATION-2026-08.md section 14.
-CXXFLAGS := -Wall -Wextra -std=c++17 -O2 \
+CXXFLAGS := -Wall -Wextra -std=c++20 -O2 \
 	-fstack-protector-strong -D_FORTIFY_SOURCE=2 \
 	-fPIE -Wformat -Wformat-security -Wno-unused-parameter
 INCFLAGS := -I$(LIBI2PD_PATH) -I$(LIBI2PD_CLIENT_PATH)
@@ -60,7 +73,7 @@ endif
 # Object files for all tools + main
 OBJS := main.o vain.o keygen.o keyinfo.o famtool.o routerinfo.o \
         regaddr.o regaddr_3ld.o i2pbase64.o offlinekeys.o b33offlinekeys.o b33address.o \
-        regaddralias.o x25519.o verifyhost.o autoconf_i2pd.o
+        regaddralias.o x25519.o verifyhost.o autoconf_i2pd.o ctl.o
 
 # Header dependency files (-MMD -MP), generated next to each object file
 -include $(OBJS:.o=.d)
@@ -152,7 +165,7 @@ tests/gen_router_info: tests/gen_router_info.cpp $(I2PD_LIB)
 # ./tests/fuzz/run_fuzz_smoke.sh [seconds]. Local gcc smoke (no libFuzzer):
 # make fuzz-smoke.
 FUZZ_CC ?= clang++
-FUZZ_CXXFLAGS := -g -O1 -fno-omit-frame-pointer -fsanitize=fuzzer,address,undefined
+FUZZ_CXXFLAGS := -g -O1 -std=c++20 -fno-omit-frame-pointer -fsanitize=fuzzer,address,undefined
 FUZZ_STANDALONE := tests/fuzz/fuzz_base64_decode_standalone \
                    tests/fuzz/fuzz_b33address_standalone \
                    tests/fuzz/fuzz_b33offline_standalone \

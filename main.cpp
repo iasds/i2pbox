@@ -29,6 +29,7 @@ static const Command commands[] = {
     {"x25519",         "Generate X25519 key pair for encrypted LeaseSet",     nullptr,                              tool_x25519,        false},
     {"verifyhost",     "Verify host record signature",                        "'<host record>'",                    tool_verifyhost,    false},
     {"autoconf_i2pd",  "Interactive i2pd.conf generator",                     "[-o output.conf] (answers on stdin)", tool_autoconf_i2pd, false},
+    {"ctl",            "Control a running i2pd (I2PControl)",                  nullptr,                              tool_ctl,           false},
     {nullptr, nullptr, nullptr, nullptr, false}
 };
 

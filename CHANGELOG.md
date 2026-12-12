@@ -5,11 +5,44 @@ Notable changes per release. Older releases are described in the
 
 ## Unreleased
 
-- The i2pd-side b33 offline-key reader and LeaseSet consumer have landed on
-  i2pd master after the 2.61.0 release. `b33offlinekeys` output was
-  cross-checked against that implementation (Ed25519 5 d, RedDSA 1 d, Ed25519
-  365 d: all days sign and verify, round trips byte-identical); a router on the
-  next i2pd release can publish b33 addresses from these files. See
+- i2pd submodule bumped from the 2.61.0-era fork pin (`bf4b156`) to upstream
+  i2pd 3.0.0 (`137dde2f`); the build is C++20 now (`std::span` in
+  `libi2pd/Identity.h`). 3.0.0 still lacks the i2pd#1997 null-EVP_PKEY guard,
+  so the build keeps applying `patches/i2pd-ecdsa-null-pkey.patch` (Makefile
+  and CMake). `keyinfo -b` now reads the b33 batch through
+  `PrivateKeys::GetB33OfflineKeys()`, because libi2pd parses it into the keys
+  object instead of leaving it as trailing bytes. See
+  `docs/VALIDATION-2026-08.md` section 16.
+- New `ctl` subcommand: native port of upstream `scripts/i2pdctl` (`info`,
+  `raw_info`, `exec`) over JSON-RPC/TLS to I2PControl, no Python runtime.
+  Same environment variables and defaults as upstream, explicit exit codes
+  (0 ok, 1 usage, 2 network/TLS, 3 RPC), and `--password -` reads the password
+  from stdin. Upstream's `exec -j` crash (it reads `.text` from a dict) is
+  fixed; a JSON-RPC error now exits 3 instead of printing the envelope.
+- `keygen`/`offlinekeys` accept the short signature names upstream's substring
+  matcher took (`ED25519`, `RED25519`, `P256`, `P384`, `P521`, `DSA`) as exact
+  aliases. Substring matching stays off: `NOTP256` still fails.
+- `famtool -g` no longer writes an empty certificate in a Release build
+  (`-DNDEBUG`): `EVP_PKEY_assign_EC_KEY` was called inside `assert()`, so the
+  key was never assigned, `X509_sign` failed, and the unchecked
+  `PEM_write_X509` produced a 0-byte file. All five asserts are runtime
+  checks now, and a failure removes the partial key and certificate.
+- CMake build (`CMakeLists.txt`, install + `ctest`) alongside the Makefile,
+  with macOS (build + smoke) and FreeBSD (build) CI jobs. Windows stays
+  best-effort.
+- `autoconf_i2pd`: the Russian questionnaire accepts `д`/`н` again. `AskYN`
+  read a single `char`, so the two-byte UTF-8 token never matched and the
+  answers desynchronised; it now compares whole tokens. The CLI suite feeds a
+  full Russian run.
+- README: `vain` no longer documents `-s`. The flag was removed when only
+  EdDSA was ever accepted, and the suite asserts it is rejected.
+
+- The i2pd-side b33 offline-key reader and LeaseSet consumer shipped in i2pd
+  3.0.0 (2026-10-20), the first release that reads these batches.
+  `b33offlinekeys` output was cross-checked against that implementation
+  (Ed25519 5 d, RedDSA 1 d, Ed25519 365 d: all days sign and verify, round
+  trips byte-identical); a router on i2pd 3.0.0 or later can publish b33
+  addresses from these files. See
   `docs/VALIDATION-2026-08.md` section 14, which also lists the C++20 bump the
   next submodule upgrade needs.
 - Upstream monitor: compare the pinned i2pd submodule by nearest release tag

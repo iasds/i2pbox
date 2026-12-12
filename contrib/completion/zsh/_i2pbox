@@ -18,6 +18,7 @@ _i2pbox() {
     'x25519:Generate X25519 key pair'
     'verifyhost:Verify host record signature'
     'autoconf_i2pd:Interactive i2pd.conf generator'
+    'ctl:Control a running i2pd (I2PControl)'
     'help:Show help'
     'version:Show version'
   )
@@ -31,6 +32,7 @@ _i2pbox() {
     i2pbase64) _arguments '-d[decode]' '-h[help]' '--help[help]' ;;
     famtool) _arguments '-h[help]' '-v[verbose]' '-g[generate]' '-s[sign]' '-V[verify]' '-n[family]:' '-c[cert]:' '-k[key]:' '-i[keys]:' '-f[info]:' '-P[password]:' '-e[days]:' ;;
     vain) _arguments '-h[help]' '--help[help]' '-r[regex]' '-t[threads]:' '-o[output]:' '-m[multi]' ;;
+    ctl) _arguments '-h[help]' '--help[help]' '--url[I2PControl URL]:' '--password[password]:' '1:action:(info raw_info exec)' ;;
     *) _arguments '-h[help]' '--help[help]' ;;
   esac
 }
